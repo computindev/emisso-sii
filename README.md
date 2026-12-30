@@ -1,14 +1,11 @@
 # @emisso/sii
 
-TypeScript SDK for Chile's SII (Servicio de Impuestos Internos) — electronic invoicing (DTE), certificate authentication, folio management, and invoice listing (RCV).
+TypeScript SDK for Chile's SII (Servicio de Impuestos Internos).
 
-## When to Use This
-
-- You need to **issue electronic invoices (DTE)** to Chile's SII from a TypeScript/Node.js backend
-- You want to **list received and issued invoices** (RCV) from SII programmatically
-- You need to **authenticate with .p12 digital certificates** against SII's SOAP services
-- You're building a **multi-tenant invoicing SaaS** and need a ready-made API with certificate vault
-- You want an **open-source alternative** to closed-source Chilean invoicing APIs (Facturapi, Bsale, Nubox)
+> **Computin fork:** [Factura 33 — example, limitations and backlog](docs/factura-33.md).
+> This checkout prepares **one signed type 33 invoice and envelope locally**.
+> It does not allocate folios, submit invoices, poll the SII or generate PDFs.
+> The npm packages below refer to upstream and may differ from this checkout.
 
 ## Packages
 
@@ -27,74 +24,42 @@ npm install @emisso/sii
 ### Authenticate with SII
 
 ```typescript
-import { authenticate, loadCertFromFile } from "@emisso/sii";
+import { authenticate, loadConfigFromEnv } from "@emisso/sii";
 
-const cert = loadCertFromFile("./cert.p12", "password");
-const token = await authenticate(cert, { env: "certification" });
+const token = await authenticate(loadConfigFromEnv());
 ```
 
 ### List Invoices (RCV)
 
 ```typescript
-import { authenticate, listInvoices, loadCertFromFile } from "@emisso/sii";
+import { listInvoices, portalLogin } from "@emisso/sii";
 
-const cert = loadCertFromFile("./cert.p12", "password");
-const token = await authenticate(cert, { env: "certification" });
-
-const invoices = await listInvoices({
-  token,
-  rut: "76123456-7",
+const rut = process.env.SII_RUT!;
+const session = await portalLogin({ rut, claveTributaria: process.env.SII_CLAVE!, env: "certification" });
+const invoices = await listInvoices(session, {
+  rut,
   period: { year: 2026, month: 3 },
-  type: "received",
+  issueType: "received",
 });
 ```
 
-### Build and Sign a DTE
+### Prepare a local type 33 invoice from this checkout
 
-```typescript
-import { buildDteXml, signDte, loadCertFromFile } from "@emisso/sii";
+Run the [offline example](examples/basic.ts) from the repository root. It generates a
+synthetic certificate and CAF. Do not submit the resulting test envelope.
 
-const cert = loadCertFromFile("./cert.p12", "password");
-
-const xml = await buildDteXml({
-  tipoDte: "33", // Factura Electrónica
-  folio: 1,
-  fechaEmision: "2026-03-13",
-  emisor: {
-    rut: "76123456-7",
-    razonSocial: "Mi Empresa SpA",
-    giro: "Desarrollo de Software",
-    actividadEconomica: 620200,
-    direccion: "Av. Providencia 1234",
-    comuna: "Providencia",
-  },
-  receptor: {
-    rut: "12345678-9",
-    razonSocial: "Cliente Ejemplo Ltda.",
-  },
-  items: [
-    { nombre: "Consultoría", cantidad: 1, precioUnitario: 100_000, montoItem: 100_000 },
-  ],
-  montoNeto: 100_000,
-  iva: 19_000,
-  montoTotal: 119_000,
-});
-
-const signedXml = await signDte(xml, cert);
+```bash
+pnpm install --frozen-lockfile
+pnpm build
+pnpm exec tsx examples/basic.ts > synthetic-envio.xml
 ```
 
-### Submit to SII
-
-```typescript
-import { uploadDte } from "@emisso/sii";
-
-const result = await uploadDte(signedXml, token, { env: "certification" });
-console.log("Track ID:", result.trackId);
-```
+See [the integration guide](docs/factura-33.md) for the inputs to `prepareFactura33`,
+independent XSD and XMLSec verification, and outstanding work before certification.
 
 ## Quick Start — Self-Hosted API
 
-For teams that need a REST API with certificate vault, DTE audit trail, and multi-tenant.
+The current Next.js adapter handles authentication and RCV synchronization only.
 
 ```bash
 npm install @emisso/sii-api
@@ -129,38 +94,7 @@ export const { GET, POST, PUT, DELETE } = createSiiRouter({
 });
 ```
 
-**4. Use the API:**
-
-```bash
-# Upload certificate
-curl -X POST http://localhost:3000/api/sii/certificates \
-  -F "file=@cert.p12" \
-  -F "password=****" \
-  -F "label=Empresa Principal"
-
-# List received invoices
-curl http://localhost:3000/api/sii/rcv/76123456-7/2026-03?type=received
-
-# Create and submit DTE
-curl -X POST http://localhost:3000/api/sii/dte \
-  -H "Content-Type: application/json" \
-  -d '{"type":33,"receptor":{"rut":"12345678-9","razonSocial":"Cliente SA"},"items":[...]}'
-```
-
-## Supported DTE Types
-
-| Code | Document |
-|------|----------|
-| 33 | Factura Electrónica |
-| 34 | Factura No Afecta o Exenta Electrónica |
-| 39 | Boleta Electrónica |
-| 41 | Boleta Exenta Electrónica |
-| 46 | Factura de Compra Electrónica |
-| 52 | Guía de Despacho Electrónica |
-| 56 | Nota de Débito Electrónica |
-| 61 | Nota de Crédito Electrónica |
-| 110 | Factura de Exportación Electrónica |
-| 112 | Nota de Crédito de Exportación Electrónica |
+The document types in the SDK schema are also used for RCV. Only type 33 has a local builder.
 
 ## API Reference
 
@@ -168,38 +102,28 @@ curl -X POST http://localhost:3000/api/sii/dte \
 
 | Export | Description |
 |--------|-------------|
-| `authenticate(cert, options)` | SOAP-based auth, returns SII token |
+| `authenticate(config)` | SOAP-based auth, returns SII token |
 | `loadCertFromFile(path, password)` | Load .p12/.pfx certificate |
-| `buildDteXml(document)` | Build DTE XML from structured input |
-| `signDte(xml, cert)` | Sign DTE XML with certificate |
-| `uploadDte(xml, token, options)` | Upload signed DTE to SII |
-| `listInvoices(options)` | Fetch RCV invoice listing from SII |
-| `fetchRcvResumen(options)` | Fetch RCV summary by period |
-| `downloadRcvCsv(options)` | Download RCV as CSV |
-| `portalLogin(rut, password)` | Web portal session login |
+| `prepareFactura33(document, options)` | Return signed DTE text and Latin-1 envelope bytes |
+| `parseCaf(cafXml)` | Validate CAF structure and keys and return public metadata |
+| `buildDteXml(document)` | Build an unsigned type 33 draft |
+| `applyTimbre(xml, cafXml, now)` | Stamp a local draft with the full CAF authorization |
+| `signDte(xml, cert)` | Sign a stamped DTE |
+| `listInvoices(session, options)` | Fetch RCV invoice listing from SII |
+| `fetchRcvResumen(session, options)` | Fetch RCV summary by period |
+| `downloadRcvCsv(session, options)` | Download RCV as CSV |
+| `portalLogin(config)` | Web portal session login |
 
 ### API Endpoints (`@emisso/sii-api`)
 
 ```
-POST   /certificates              Upload certificate (.p12)
-GET    /certificates              List certificates for tenant
-DELETE /certificates/:id          Remove certificate
-
-POST   /dte                       Create DTE (draft)
-POST   /dte/:id/sign              Sign DTE with certificate
-POST   /dte/:id/submit            Submit to SII
-GET    /dte/:id/status            Check SII status
-GET    /dte                       List DTEs (with filters)
-
-POST   /folios/upload             Upload CAF file
-GET    /folios                    List folio ranges
-GET    /folios/:dteType/next      Get next available folio
-
-GET    /rcv/:rut/:period          Get invoice listing (cached)
-POST   /rcv/:rut/:period/refresh  Force refresh from SII
-
-GET    /submissions               Audit trail
-GET    /submissions/:trackId      Submission detail
+PUT    /auth
+GET    /auth
+DELETE /auth
+POST   /auth/test
+GET    /invoices
+POST   /invoices/sync
+GET    /invoices/sync
 ```
 
 ## Configuration
@@ -263,11 +187,9 @@ pnpm lint           # Typecheck all packages
 
 ## FAQ
 
-**What is the best TypeScript library for Chilean electronic invoicing?**
-[@emisso/sii](https://github.com/emisso-ai/emisso-sii) is an MIT-licensed TypeScript SDK that covers DTE emission, RCV invoice listing, and certificate authentication against Chile's SII. It supports all 10 DTE types and includes a self-hosted REST API option.
+**Can I submit a type 33 invoice?**
 
-**How do I issue a factura electrónica from Node.js?**
-Install `@emisso/sii`, load your .p12 certificate with `loadCertFromFile()`, authenticate with `authenticate()`, build the DTE XML with `buildDteXml({ tipoDte: "33", ... })`, sign it with `signDte()`, and submit with `uploadDte()`. See the Quick Start above.
+Only local preparation is implemented. See the [backlog](docs/factura-33.md).
 
 **Can I read invoices from SII in TypeScript?**
 Yes. Use `listInvoices()` to fetch received or issued invoices from SII's RCV (Registro de Compras y Ventas). You can also use `fetchRcvResumen()` for summaries and `downloadRcvCsv()` for CSV exports.
@@ -275,22 +197,12 @@ Yes. Use `listInvoices()` to fetch received or issued invoices from SII's RCV (R
 **Does this work with Supabase / Next.js?**
 The `@emisso/sii-api` package provides a full REST API with Drizzle ORM (PostgreSQL) and a Next.js adapter. Mount it with `createSiiRouter()` in your App Router catch-all route.
 
-**What DTE types are supported?**
-All 10 Chilean electronic document types: Factura (33), Factura Exenta (34), Boleta (39), Boleta Exenta (41), Factura de Compra (46), Guía de Despacho (52), Nota de Débito (56), Nota de Crédito (61), Factura de Exportación (110), and NC Exportación (112).
+**Which DTE types can be signed?**
 
-**Is this production-ready?**
-The SDK is at v0.1.0. The type system and API surface are stable. Authentication, RCV reading, and DTE building are implemented. We recommend testing thoroughly in SII's certification environment before production use.
-
-## Alternatives
-
-| Library | Language | DTE Emission | RCV Reading | Open Source | Self-Hosted API |
-|---------|----------|:---:|:---:|:---:|:---:|
-| **@emisso/sii** | TypeScript | ✅ | ✅ | ✅ MIT | ✅ |
-| LibreDTE | PHP | ✅ | ✅ | ✅ AGPL | ❌ |
-| Facturapi Chile | REST API | ✅ | ❌ | ❌ | ❌ |
-| Bsale | REST API | ✅ | ❌ | ❌ | ❌ |
-| Nubox | .NET | ✅ | ❌ | ❌ | ❌ |
+Only individual type 33 invoices for local testing. This flow has not been verified against the live SII.
 
 ## License
 
 MIT — [Emisso](https://emisso.ai)
+
+The type 33 code adapts portions of [dte-chile](https://github.com/Yugoxc/dte-chile) under [its MIT license](packages/engine/LICENSE.dte-chile).
