@@ -46,7 +46,22 @@ function roundClp(num: bigint, den: bigint): number {
   return pesos.parse(Number((num * 2n + den) / (2n * den)));
 }
 
-function validateAmounts(doc: DteDocument) {
+export type Factura33Draft = Omit<DteDocument, "folio">;
+const draft = invoice.omit({ folio: true });
+
+/** Strict local preflight, without allocating or substituting a folio. */
+export function validateFactura33Draft(input: Factura33Draft) {
+  let doc: z.infer<typeof draft>;
+  try {
+    doc = draft.parse(input);
+  } catch {
+    // Strict schema errors may include caller-controlled keys and literal values.
+    throw new Error("Invalid factura 33 draft");
+  }
+  return { ...doc, ...validateAmounts(doc) };
+}
+
+function validateAmounts(doc: Factura33Draft) {
   let montoNeto = 0;
   let montoExento = 0;
   for (const [i, item] of doc.items.entries()) {

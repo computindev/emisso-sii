@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { verify, X509Certificate } from "node:crypto";
 import { SignedXml } from "xml-crypto";
 import { applyTimbre, buildDteXml, signDte, prepareFactura33 } from "../src/dte";
+import { validateFactura33Draft, validateFactura33Material } from "../src";
 import { loadCertFromBase64 } from "../src/cert";
 import { generateTestP12 } from "./helpers/cert";
 import { factura, testCaf } from "./helpers/factura33";
@@ -13,6 +14,59 @@ describe("factura 33", () => {
     cafXml: caf.xml, certificate, rutEnvia: "33.333.333-3", numeroResolucion: 0,
     fechaResolucion: "2026-01-01", signedAt: new Date(),
   };
+
+  const { folio, ...input } = factura;
+
+  it("normalizes and computes totals synchronously before reserving a folio", async () => {
+    const draft = validateFactura33Draft({
+      ...input, items: [{ nombre: " A ", cantidad: 1.005, precioUnitario: 100, montoItem: 101 }],
+      montoTotal: 120,
+    });
+    expect(draft).toMatchObject({
+      emisor: { rut: "11111111-1" }, items: [{ nombre: "A" }],
+      montoNeto: 101, montoExento: 0, iva: 19, montoTotal: 120,
+    });
+    expect(draft).not.toHaveProperty("folio");
+    expect(() => validateFactura33Draft(factura)).toThrow();
+    expect(() => validateFactura33Draft({ ...input, montoTotal: 1191 })).toThrow("montoTotal");
+    // @ts-expect-error The XML builder still requires a folio.
+    await expect(buildDteXml(draft)).rejects.toThrow();
+    expect(await buildDteXml({ ...draft, folio })).toContain("<Folio>12</Folio>");
+  });
+
+  it("returns only CAF metadata without selecting a folio or asserting origin", () => {
+    const cafXml = caf.xml.replace("<D>12</D>", "<D>18</D>");
+    expect(validateFactura33Material(input, { ...options, cafXml })).toEqual({
+      rutEmisor: "11111111-1", tipoDte: "33", rangoDesde: 18, rangoHasta: 20,
+      fechaAutorizacion: "2026-03-01",
+    });
+  });
+
+  it("checks certificate dates, cover and CAF coherence before reservation", () => {
+    const signedAt = new Date(certificate.certificate.validity.notAfter.getTime() + 1000);
+    expect(() => validateFactura33Material(input, { ...options, signedAt })).toThrow(/Certificate/);
+    expect(() => validateFactura33Material(input, { ...options, numeroResolucion: -1 })).toThrow();
+    const other = loadCertFromBase64(generateTestP12("test"), "test");
+    expect(() => validateFactura33Material(input, {
+      ...options, certificate: { ...certificate, privateKey: other.privateKey },
+    })).toThrow(/Certificate and private key do not match/);
+    for (const cafXml of [
+      caf.xml.replace("11111111-1", "22222222-2"), caf.xml.replace("<TD>33", "<TD>34"),
+      caf.xml.replace("2026-03-01", "2026-03-15"),
+    ]) {
+      expect(() => validateFactura33Material(input, { ...options, cafXml })).toThrow(/CAF/);
+    }
+  });
+
+  it("does not echo secrets from malformed inputs", () => {
+    const secret = "RSASK_PRIVATE_SENTINEL";
+    expect(() => validateFactura33Draft({ ...input, [secret]: true })).toThrow(/^Invalid factura 33 draft$/);
+    expect(() => validateFactura33Material(input, { ...options, cafXml: secret }))
+      .toThrow(/^Invalid CAF structure, range or RSA key pair$/);
+    expect(() => validateFactura33Material(input, {
+      ...options, get certificate() { throw new Error(secret); },
+    })).toThrow(/^Invalid factura 33 material$/);
+  });
 
   it("builds a draft from net amounts, escaping XML once", async () => {
     const xml = await buildDteXml(factura);
