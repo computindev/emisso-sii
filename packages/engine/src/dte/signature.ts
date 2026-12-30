@@ -13,12 +13,19 @@ function wrap(s: string) {
   return s.match(/.{1,76}/g)!.join("\n");
 }
 
+export function checkedSigningKey(cert: CertificateData) {
+  const key = createPrivateKey(forge.pki.privateKeyToPem(cert.privateKey));
+  const x509 = new X509Certificate(Buffer.from(cert.certDerB64, "base64"));
+  if (key.asymmetricKeyType !== "rsa" || !x509.checkPrivateKey(key)) {
+    throw new Error("Certificate and RSA private key do not match");
+  }
+  return { key, x509 };
+}
+
 /** Sign a generated Documento or SetDTE, preserving the original TED and inner DTE bytes. */
 export function signReference(xml: string, id: string, cert: CertificateData): string {
   if (!/^(T33F[1-9]\d{0,9}|SetDoc)$/.test(id)) throw new Error("Invalid DTE reference");
-  const key = createPrivateKey(forge.pki.privateKeyToPem(cert.privateKey));
-  const x509 = new X509Certificate(Buffer.from(cert.certDerB64, "base64"));
-  if (!x509.checkPrivateKey(key)) throw new Error("Certificate and private key do not match");
+  const { key, x509 } = checkedSigningKey(cert);
   const publicKey = x509.publicKey.export({ format: "jwk" });
   const modulus = Buffer.from(publicKey.n!, "base64url").toString("base64");
   const exponent = Buffer.from(publicKey.e!, "base64url").toString("base64");

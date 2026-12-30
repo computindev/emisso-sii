@@ -2,9 +2,9 @@
 import { z } from "zod";
 import type { CertificateData } from "../cert";
 import type { DteDocument } from "../types";
-import { buildDteXml } from "./factura33";
-import { signDte, signReference } from "./signature";
-import { applyTimbre } from "./timbre";
+import { buildDteXml, validateFactura33Draft, type Factura33Draft } from "./factura33";
+import { checkedSigningKey, signDte, signReference } from "./signature";
+import { applyTimbre, checkFactura33Caf } from "./timbre";
 import { date, el, latin1, rut, timestamp } from "./xml";
 
 export interface Factura33Options {
@@ -24,14 +24,43 @@ const cover = z.object({
   numeroResolucion: z.number().int().min(0).max(999999),
 });
 
+function checkCover(document: Factura33Draft, options: Factura33Options) {
+  const now = z.date().parse(options.signedAt ?? new Date());
+  const { certificate, cafXml, rutEnvia, fechaResolucion, numeroResolucion } = options;
+  const { notBefore, notAfter } = z.object({
+    notBefore: z.date(), notAfter: z.date(),
+  }).parse(certificate.certificate.validity);
+  const c = cover.parse({ rutEmisor: document.emisor?.rut, rutEnvia, fechaResolucion, numeroResolucion });
+  return { c, now, certificate, cafXml, notBefore, notAfter };
+}
+
+function signingMaterial(document: Factura33Draft, options: Factura33Options) {
+  let material: ReturnType<typeof checkCover>;
+  try {
+    material = checkCover(document, options);
+  } catch {
+    throw new Error("Invalid factura 33 material");
+  }
+  const { now, notBefore, notAfter } = material;
+  if (now < notBefore || now > notAfter) throw new Error("Certificate not valid at signing time");
+  return material;
+}
+
+/** Checks coherence only. Does not verify SII origin, environment or signer authority. */
+export function validateFactura33Material(document: Factura33Draft, options: Factura33Options) {
+  const draft = validateFactura33Draft(document);
+  const { c, now, cafXml, certificate } = signingMaterial(draft, options);
+  try {
+    checkedSigningKey(certificate);
+  } catch {
+    throw new Error("Certificate and private key do not match or are invalid");
+  }
+  return checkFactura33Caf(cafXml, c.rutEmisor, draft.fechaEmision, timestamp(now)).metadata;
+}
+
 /** No network or persistence. The caller must own a reservation for this folio. */
 export async function prepareFactura33(document: DteDocument, options: Factura33Options) {
-  const now = z.date().parse(options.signedAt ?? new Date());
-  const { certificate, cafXml } = options;
-  const { notBefore, notAfter } = certificate.certificate.validity;
-  if (now < notBefore || now > notAfter) throw new Error("Certificate not valid at signing time");
-  const { rutEnvia, fechaResolucion, numeroResolucion } = options;
-  const c = cover.parse({ rutEmisor: document.emisor?.rut, rutEnvia, fechaResolucion, numeroResolucion });
+  const { c, now, certificate, cafXml } = signingMaterial(document, options);
   const draft = await buildDteXml(document);
   const stamped = await applyTimbre(draft, cafXml, now);
   const dteXml = await signDte(stamped, certificate);

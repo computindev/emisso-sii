@@ -1,10 +1,10 @@
 import type { DteDocument, SiiConfig, SiiUploadResponse } from "../types";
 import type { SiiToken } from "../auth";
 
-export { buildDteXml } from "./factura33";
+export { buildDteXml, validateFactura33Draft, type Factura33Draft } from "./factura33";
 export { applyTimbre } from "./timbre";
 export { signDte } from "./signature";
-export { prepareFactura33, type Factura33Options } from "./prepare";
+export { prepareFactura33, validateFactura33Material, type Factura33Options } from "./prepare";
 
 /**
  * Sends a signed DTE to SII for processing.

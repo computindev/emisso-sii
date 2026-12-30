@@ -20,6 +20,27 @@ pnpm exec tsx examples/basic.ts | python3 scripts/verify-factura33.py /ruta/a/es
 
 El ejemplo genera un CAF ficticio y un certificado autofirmado. El script comprueba ambos XSD y las firmas de `Documento` y `SetDTE` con XMLSec. Las pruebas Vitest comprueban el timbre sobre los bytes de DD. Estas pruebas no acreditan al contribuyente ni validan la firma de autorización de un CAF real.
 
+## Validación local antes de reservar
+
+```ts
+import {
+  validateFactura33Draft, validateFactura33Material,
+  type Factura33Draft, type Factura33Options,
+} from "@emisso/sii";
+
+export function comprobar(datos: Factura33Draft, pruebas: Factura33Options) {
+  const borrador = validateFactura33Draft(datos);
+  const caf = validateFactura33Material(borrador, pruebas);
+  return { borrador, caf };
+}
+```
+
+Ambas funciones son síncronas. El borrador exige los datos de `DteDocument` salvo `folio`, que debe omitirse por completo. El motor normaliza RUT y textos, comprueba cada `montoItem` y el `montoTotal` informado y devuelve `montoNeto`, `montoExento`, `iva` y `montoTotal` calculados. Para generar XML sigue siendo obligatorio un folio reservado.
+
+La comprobación de material revisa el borrador, la carátula, el certificado y su correspondencia con la clave privada, y la coherencia interna del CAF (emisor, tipo y fecha inicial). Solo devuelve `rutEmisor`, `tipoDte`, `rangoDesde`, `rangoHasta` y `fechaAutorizacion`. No elige folio, no firma y no verifica `FRMA`. Las pruebas usan exclusivamente material sintético.
+
+**F33-03 sigue abierto.** Para certificación real y producción, quien integra el SDK debe verificar el origen y la firma del CAF con una fuente de confianza del SII, confirmar su vigencia y alcance para el emisor y ambiente elegidos, y acreditar la identidad y facultades del firmante. El motor no infiere ambiente, alcance, vigencia del CAF ni autorización a partir del XML, la resolución o las fechas del certificado.
+
 ## Contrato del motor
 
 ```ts
@@ -48,7 +69,7 @@ Cada fila define un resultado comprobable. Las tareas abiertas son requisitos de
 |---|---|---|---|
 | F33-01 | Hecho | — | Validar identidad, fechas, montos y XML. Rechazar diferencias de un peso y documentos totalmente exentos. |
 | F33-02 | Hecho | 01 | Leer CAF y firmar TED, DTE y sobre. Verificar las dos firmas, los XSD y una alteración del XML con material ficticio. |
-| F33-03 | P0 | 02 | Validar origen y vigencia del CAF, identidad del firmante y autorización por emisor y ambiente. Proteger claves en almacenamiento. Probar rechazo por empresa, ambiente, vencimiento o firma inválidos. |
+| F33-03 | Parcial · P0 | 02 | Emisso: preflight de coherencia. Integrador: validar origen y vigencia del CAF, identidad y autorización del firmante por emisor y ambiente, y proteger claves en almacenamiento. Probar rechazo por empresa, ambiente, vencimiento o firma inválidos. |
 | F33-04 | P0 | 01 | Asignar un folio y persistir la operación en una transacción. Clave única por emisor, ambiente, tipo y folio. Probar concurrencia por el último folio, repetición con igual contenido y conflicto con contenido distinto. |
 | F33-05 | P0 | 01 | Adaptar órdenes brutas a netos antes de reservar. Conservar la suma cobrada. Resolver o derivar a revisión los casos donde redondear por línea cambia el total. |
 | F33-06 | P0 | 03, 04, 05 | Aplicar XSD al artefacto final, persistir sus bytes y habilitar envío multipart solo a certificación. Simular rechazo, caída y pérdida de respuesta. Guardar el Track ID cuando exista. |

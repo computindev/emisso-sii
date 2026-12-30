@@ -22,6 +22,19 @@ const draft = z.object({
   Referencia: z.unknown().optional(),
 }).strict();
 
+/** Shared coherence checks only. No SII origin or signer authorization check. */
+export function checkFactura33Caf(cafXml: string, issuer: string, issued: string, time: string) {
+  const caf = readCaf(cafXml);
+  const { tipoDte, rutEmisor, fechaAutorizacion } = caf.metadata;
+  if (tipoDte !== "33" || rutEmisor !== issuer) {
+    throw new Error("CAF does not match DTE type or issuer");
+  }
+  if (issued < fechaAutorizacion || time.slice(0, 10) < fechaAutorizacion) {
+    throw new Error("Date precedes CAF authorization");
+  }
+  return caf;
+}
+
 /** Stamp only drafts from buildDteXml. The entire AUTORIZACION is required. */
 export async function applyTimbre(xml: string, cafXml: string, now = new Date()): Promise<string> {
   if (!xml.startsWith(dteRoot) || xml.includes("<!") || xml.includes("<Signature") ||
@@ -30,17 +43,12 @@ export async function applyTimbre(xml: string, cafXml: string, now = new Date())
   }
   const doc = draft.parse(parser.parse(xml).DTE?.Documento);
   const { IdDoc, Emisor, Receptor, Totales } = doc.Encabezado;
-  const { metadata: caf, privateKey, publicXml } = readCaf(cafXml);
-  if (caf.tipoDte !== IdDoc.TipoDTE || caf.rutEmisor !== Emisor.RUTEmisor) {
-    throw new Error("CAF does not match DTE type or issuer");
-  }
+  const time = timestamp(now);
+  const { metadata: caf, privateKey, publicXml } =
+    checkFactura33Caf(cafXml, Emisor.RUTEmisor, IdDoc.FchEmis, time);
   const folio = Number(IdDoc.Folio);
   if (doc["@_ID"] !== `T33F${folio}` || folio < caf.rangoDesde || folio > caf.rangoHasta) {
     throw new Error("Invalid folio for CAF or document ID");
-  }
-  const time = timestamp(now);
-  if (IdDoc.FchEmis < caf.fechaAutorizacion || time.slice(0, 10) < caf.fechaAutorizacion) {
-    throw new Error("Date precedes CAF authorization");
   }
   // DD is signed over its original Latin-1 bytes, before any XML canonicalization.
   const dd = el("DD", [
