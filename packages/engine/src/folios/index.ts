@@ -1,21 +1,17 @@
+import { readFile } from "node:fs/promises";
+import { readCaf } from "./caf";
 import type { DteType, FolioRange, SiiConfig } from "../types";
 import type { SiiToken } from "../auth";
 
-/**
- * Parses a CAF (Codigo de Autorizacion de Folios) XML file.
- * Extracts the folio range, keys, and authorization metadata.
- */
-export async function parseCaf(_cafXml: string): Promise<FolioRange> {
-  // TODO: Parse CAF XML, extract AUTORIZACION > CAF > DA (range, keys)
-  throw new Error("Not implemented");
+export type CafMetadata = Omit<FolioRange, "privateKey" | "publicKey"> & { rutEmisor: string };
+
+/** Returns only public metadata. Keep the full authorization in protected storage. */
+export async function parseCaf(cafXml: string): Promise<CafMetadata> {
+  return readCaf(cafXml).metadata;
 }
 
-/**
- * Loads a CAF file from the filesystem.
- */
-export async function loadCafFromFile(_filePath: string): Promise<FolioRange> {
-  // TODO: Read file and delegate to parseCaf
-  throw new Error("Not implemented");
+export async function loadCafFromFile(filePath: string): Promise<CafMetadata> {
+  return parseCaf(await readFile(filePath, "latin1"));
 }
 
 /**

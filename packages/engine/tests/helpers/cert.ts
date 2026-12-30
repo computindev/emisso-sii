@@ -1,4 +1,4 @@
-import * as forge from "node-forge";
+import forge from "node-forge";
 
 /** Generate a self-signed PKCS#12 certificate for testing. */
 export function generateTestP12(password: string): string {
