@@ -35,7 +35,7 @@ describe("factura 33", () => {
   });
 
   it("returns only CAF metadata without selecting a folio or asserting origin", () => {
-    const cafXml = caf.xml.replace("<D>12</D>", "<D>18</D>");
+    const cafXml = caf.xml.replace("<D>12</D>", "<D>18</D>").replace("dGVzdA==", "YWJj");
     expect(validateFactura33Material(input, { ...options, cafXml })).toEqual({
       rutEmisor: "11111111-1", tipoDte: "33", rangoDesde: 18, rangoHasta: 20,
       fechaAutorizacion: "2026-03-01",
