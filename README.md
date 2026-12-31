@@ -49,6 +49,13 @@ const invoices = await listInvoices({
 });
 ```
 
+### Prepare a type 33 invoice offline
+
+For **net** CLP prices, use [the offline Factura 33 API](docs/factura-33.md).
+Validate the draft and signing material before reserving a folio, then call
+`prepareFactura33` to get a signed DTE and EnvioDTE. The
+[synthetic example](examples/factura-33.ts) needs no credentials or network access.
+
 ### Build and Sign a DTE
 
 ```typescript

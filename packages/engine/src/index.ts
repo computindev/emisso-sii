@@ -4,6 +4,8 @@ export * from "./cert";
 export * from "./http";
 export * from "./auth";
 export * from "./dte";
+export { validateFactura33Draft, type Factura33Draft } from "./dte/factura33";
+export { prepareFactura33, validateFactura33Material, type Factura33Options } from "./dte/prepare";
 export * from "./folios";
 export * from "./recepcion";
 export * from "./estado";
