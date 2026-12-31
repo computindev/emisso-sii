@@ -29,7 +29,7 @@ Keep the original bytes. Reserializing XML can invalidate the signatures.
 
 ## Inputs
 
-- See the [synthetic invoice](../packages/engine/tests/helpers/factura33.ts) for required issuer, recipient and line fields. Use printable Latin-1 text and valid Chilean RUTs.
+- See the [synthetic invoice](../packages/engine/tests/helpers/factura33.ts) for required issuer, recipient and line fields. Use printable Latin-1 text and valid Chilean RUTs. The issuer’s `giro` allows 80 characters and the recipient’s 40.
 - Supply 1–60 lines. Multiply quantity (up to six decimal places) by net unit price (up to four) and round half up to whole pesos for each `montoItem`. Compute 19% IVA once on the taxable subtotal. For example, two net lines of 103 yield 206 + 39 = 245. The SDK rejects a total of 246 instead of adjusting a line. Exempt lines are allowed alongside taxable lines. Discounts and surcharges are not supported.
 - Pass the full Latin-1 `AUTORIZACION` as `cafXml`, a loaded `certificate`, `rutEnvia`, `fechaResolucion` and `numeroResolucion`. Never log the options: they contain private keys. Timestamps use America/Santiago. Tests can pass a fixed `signedAt`.
 - Material validation checks the CAF structure, issuer, type, start date and RSA key pair, plus the signing certificate's validity dates and key match. It returns only public CAF metadata. It **does not** verify the SII's `FRMA`, certificate chain or revocation, environment, CAF expiry, or the signer's authority to act for the issuer.

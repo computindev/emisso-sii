@@ -38,6 +38,22 @@ describe("factura 33", () => {
     expect(await buildDteXml({ ...draft, folio })).toContain("<Folio>12</Folio>");
   });
 
+  it("limits GiroRecep to 40 characters and GiroEmis to 80 before reservation and signing", async () => {
+    const emisor = { ...input.emisor, giro: "E".repeat(80) };
+    const receptor = { ...input.receptor, giro: "R".repeat(40) };
+    const draft = validateFactura33Draft({ ...input, emisor, receptor });
+    const { dteXml } = await prepareFactura33({ ...draft, folio }, options);
+    expect(dteXml).toContain(`<GiroRecep>${receptor.giro}</GiroRecep>`);
+    expect(dteXml).toContain(`<GiroEmis>${emisor.giro}</GiroEmis>`);
+    for (const invalid of [
+      { ...draft, receptor: { ...receptor, giro: receptor.giro + "R" } },
+      { ...draft, emisor: { ...emisor, giro: emisor.giro + "E" } },
+    ]) {
+      expect(() => validateFactura33Draft(invalid)).toThrow("Invalid factura 33 draft");
+      await expect(prepareFactura33({ ...invalid, folio }, options)).rejects.toThrow();
+    }
+  });
+
   it("returns only CAF metadata without selecting a folio or asserting origin", () => {
     const cafXml = caf.xml.replace("<D>12</D>", "<D>18</D>").replace("dGVzdA==", "YWJj");
     expect(validateFactura33Material(input, { ...options, cafXml })).toEqual({
