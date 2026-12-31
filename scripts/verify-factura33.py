@@ -26,7 +26,7 @@ def check(root, directory, name, targets):
     for signature in signatures:
         cert = base64.b64decode(signature.findtext(f".//{DS}X509Certificate"))
         ctx = xmlsec.SignatureContext()
-        ctx.key = xmlsec.Key.from_memory(cert, xmlsec.KeyFormat.CERT_DER, None)
+        ctx.key = xmlsec.Key.from_memory(cert, xmlsec.constants.KeyDataFormatCertDer, None)
         ctx.verify(signature)
     print(name, "XSD + XMLDSig OK")
 
@@ -37,4 +37,6 @@ if __name__ == "__main__":
     envelope = etree.fromstring(sys.stdin.buffer.read(), parser)
     check(envelope, directory, "EnvioDTE", ["#T33F12", "#SetDoc"])
     dte = envelope.find(f"{SII}SetDTE/{SII}DTE")
+    if dte is None:
+        raise ValueError("Missing DTE in SetDTE")
     check(etree.fromstring(etree.tostring(dte), parser), directory, "DTE", ["#T33F12"])
