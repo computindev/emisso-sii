@@ -34,6 +34,23 @@ describe("factura 33", () => {
     expect(await buildDteXml({ ...draft, folio })).toContain("<Folio>12</Folio>");
   });
 
+  it("enforces GiroRecep (40) and GiroEmis (80) without truncating accented text", async () => {
+    const emisor = { ...input.emisor, giro: "É".repeat(80) };
+    const receptor = { ...input.receptor, giro: "Ñ".repeat(40) };
+    const draft = validateFactura33Draft({ ...input, emisor, receptor });
+    const { dteXml } = await prepareFactura33({ ...draft, folio }, options);
+    expect(dteXml).toContain(`<GiroRecep>${receptor.giro}</GiroRecep>`);
+    expect(dteXml).toContain(`<GiroEmis>${emisor.giro}</GiroEmis>`);
+    for (const invalid of [
+      { ...draft, receptor: { ...receptor, giro: "Ñ".repeat(41) } },
+      { ...draft, receptor: { ...receptor, giro: "Ñ".repeat(80) } },
+      { ...draft, emisor: { ...emisor, giro: "É".repeat(81) } },
+    ]) {
+      expect(() => validateFactura33Draft(invalid)).toThrow("Invalid factura 33 draft");
+      await expect(prepareFactura33({ ...invalid, folio }, options)).rejects.toThrow();
+    }
+  });
+
   it("returns only CAF metadata without selecting a folio or asserting origin", () => {
     const cafXml = caf.xml.replace("<D>12</D>", "<D>18</D>").replace("dGVzdA==", "YWJj");
     expect(validateFactura33Material(input, { ...options, cafXml })).toEqual({

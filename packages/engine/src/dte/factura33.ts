@@ -6,7 +6,7 @@ import { date, el, rut, text } from "./xml";
 const pesos = z.number().int().safe().nonnegative();
 const folio = pesos.min(1).max(9_999_999_999);
 const party = {
-  rut, razonSocial: text(100), giro: text(80), direccion: text(70),
+  rut, razonSocial: text(100), direccion: text(70),
   comuna: text(20), ciudad: text(20).optional(),
 };
 
@@ -14,8 +14,8 @@ const invoice = DteDocumentSchema.extend({
   tipoDte: z.literal("33"),
   fechaEmision: date,
   folio,
-  emisor: z.object({ ...party, actividadEconomica: z.number().int().min(1).max(999999) }).strict(),
-  receptor: z.object(party).strict(),
+  emisor: z.object({ ...party, giro: text(80), actividadEconomica: z.number().int().min(1).max(999999) }).strict(),
+  receptor: z.object({ ...party, giro: text(40) }).strict(),
   items: z.array(DteItemSchema.extend({
     nombre: text(80),
     cantidad: z.number().positive().lt(1e12),

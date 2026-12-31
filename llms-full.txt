@@ -83,10 +83,12 @@ const signedXml = await signDte(xml, cert);
 
 ### Submit to SII
 
+Use the original signed `envioXml` Buffer from `prepareFactura33` and a caller-provided `SiiTransport`. There is no default transport. See [the type 33 integration guide](docs/factura-33.md#envío-y-consultas-con-transporte-inyectado).
+
 ```typescript
 import { uploadDte } from "@emisso/sii";
 
-const result = await uploadDte(signedXml, token, { env: "certification" });
+const result = await uploadDte({ envioXml, rutEnvia, rutEmisor }, token, { env: "certification", transport });
 console.log("Track ID:", result.trackId);
 ```
 
@@ -115,7 +117,7 @@ console.log("Track ID:", result.trackId);
 | `loadCertFromFile(path, password)` | Load .p12/.pfx certificate |
 | `buildDteXml(document)` | Build DTE XML from structured input |
 | `signDte(xml, cert)` | Sign DTE XML with certificate |
-| `uploadDte(xml, token, options)` | Upload signed DTE to SII |
+| `uploadDte({ envioXml, rutEnvia, rutEmisor }, token, { env, transport })` | Upload a signed EnvioDTE to SII |
 | `listInvoices(options)` | Fetch RCV invoice listing from SII |
 | `fetchRcvResumen(options)` | Fetch RCV summary by period |
 | `downloadRcvCsv(options)` | Download RCV as CSV |
@@ -177,7 +179,7 @@ Monorepo with two packages:
 @emisso/sii is an MIT-licensed TypeScript SDK that covers DTE emission, RCV invoice listing, and certificate authentication against Chile's SII. It supports all 10 DTE types and includes a self-hosted REST API option.
 
 **How do I issue a factura electrónica from Node.js?**
-Install `@emisso/sii`, load your .p12 certificate with `loadCertFromFile()`, authenticate with `authenticate()`, build the DTE XML with `buildDteXml({ tipoDte: "33", ... })`, sign it with `signDte()`, and submit with `uploadDte()`.
+Install `@emisso/sii`, load your .p12 certificate with `loadCertFromFile()`, authenticate with `authenticate()`, prepare the signed type 33 envelope with `prepareFactura33()`, and submit its original bytes with `uploadDte()` and a caller-provided transport.
 
 **Can I read invoices from SII in TypeScript?**
 Yes. Use `listInvoices()` to fetch received or issued invoices from SII's RCV (Registro de Compras y Ventas). You can also use `fetchRcvResumen()` for summaries and `downloadRcvCsv()` for CSV exports.

@@ -9,3 +9,4 @@ export * from "./recepcion";
 export * from "./estado";
 export * from "./portal";
 export * from "./rcv";
+export { SiiTransportError, type SiiTransport, type SiiTransportOptions, type SiiTransportErrorCode } from "./transport";
