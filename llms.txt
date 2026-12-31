@@ -30,7 +30,7 @@ npm install @emisso/sii
 - `authenticate(cert, options)` — SOAP auth, returns SII token
 - `buildDteXml(document)` — Build DTE XML from structured input
 - `signDte(xml, cert)` — Sign DTE XML with certificate
-- `uploadDte(xml, token, options)` — Submit signed DTE to SII
+- `uploadDte({ envioXml, rutEnvia, rutEmisor }, token, { env, transport })` — Upload signed ISO-8859-1 EnvioDTE bytes with an injected transport
 - `listInvoices(options)` — Fetch RCV invoice listing
 - `fetchRcvResumen(options)` — RCV summary by period
 - `downloadRcvCsv(options)` — Download RCV as CSV

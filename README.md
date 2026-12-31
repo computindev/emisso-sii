@@ -55,7 +55,8 @@ pnpm exec tsx examples/basic.ts > synthetic-envio.xml
 ```
 
 See [the integration guide](docs/factura-33.md) for the inputs to `prepareFactura33`,
-independent XSD and XMLSec verification, and outstanding work before certification.
+independent XSD and XMLSec verification, optional submission and status queries via
+an injected transport, and outstanding work before certification.
 
 ## Quick Start — Self-Hosted API
 

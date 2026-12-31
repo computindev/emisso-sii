@@ -108,10 +108,12 @@ export type FolioRange = z.infer<typeof FolioRangeSchema>;
 
 export const SiiUploadResponseSchema = z.object({
   trackId: z.string().describe("Tracking ID returned by SII after upload"),
-  timestamp: z.string(),
+  /** @deprecated Uploads now return only trackId. */
+  timestamp: z.string().optional(),
 });
 export type SiiUploadResponse = z.infer<typeof SiiUploadResponseSchema>;
 
+/** Legacy raw DTE codes, not the result of the injected status queries. */
 export const DteStatusSchema = z.enum([
   "DOK", // Accepted
   "DNK", // Rejected
@@ -124,9 +126,7 @@ export const DteStatusSchema = z.enum([
 export type DteStatus = z.infer<typeof DteStatusSchema>;
 
 export const SiiStatusResponseSchema = z.object({
-  status: DteStatusSchema,
-  glosa: z.string().describe("Human-readable status description"),
-  numAtencion: z.string().optional(),
+  status: z.enum(["pending", "accepted", "repair", "rejected", "unknown"]),
 });
 export type SiiStatusResponse = z.infer<typeof SiiStatusResponseSchema>;
 
