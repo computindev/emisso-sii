@@ -112,6 +112,17 @@ it.each([
   await expect(queryDteStatus(dte, token, reply(xml))).rejects.toMatchObject({ code: "INCOMPLETE" });
 });
 
+it("requires SOAP 1.1 on both Envelope and Body regardless of the prefix", async () => {
+  const soap11 = "http://schemas.xmlsoap.org/soap/envelope/";
+  const ok = soap("getEstDte", "DOK");
+  for (const xml of [ok.replaceAll("soapenv", "env"), ok.replaceAll("soapenv:", "").replace("xmlns:soapenv", "xmlns")]) {
+    await expect(queryDteStatus(dte, token, reply(xml))).resolves.toEqual({status:"accepted"});
+  }
+  for (const xml of [ok.replace(soap11, "urn:not-soap"), ok.replace("<soapenv:Body>", '<soapenv:Body xmlns:soapenv="urn:not-soap">'), ok.replaceAll("soapenv:Body", "Body")]) {
+    await expect(queryDteStatus(dte, token, reply(xml))).rejects.toMatchObject({code:"INCOMPLETE"});
+  }
+});
+
 it("does not treat HTTP errors as DTE verdicts", async () => {
   await expect(queryDteStatus(dte, token, reply(soap("getEstDte", "DOK"), 503))).rejects.toMatchObject({ code: "UNKNOWN" });
 });

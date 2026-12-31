@@ -48,6 +48,16 @@ it("posts the original Latin-1 bytes as a multipart upload and keeps Track ID as
   ]));
 });
 
+it("matches any receipt identities before returning a track or a rejection", async () => {
+  const ids = "<RUTCOMPANY>76222222-1</RUTCOMPANY><RUTSENDER>60803000-K</RUTSENDER>";
+  const ok = success.replace("<STATUS>", ids + "<STATUS>");
+  await expect(uploadDte(input, token, reply(ok))).resolves.toEqual({ trackId: "0009007199254740993" });
+  for (const xml of [ok.replace("76222222-1", "76123456-0"), ok.replace("60803000-K", "11111111-1"),
+    ok.replace(ids, ids + ids), receipt("<RUTCOMPANY>76123456-0</RUTCOMPANY><STATUS>7</STATUS>")]) {
+    await expect(uploadDte(input, token, reply(xml))).rejects.toMatchObject({ code: "UNKNOWN" });
+  }
+});
+
 it("accepts a declared Latin-1 upload receipt", async () => {
   const xml = receipt("<STATUS>0</STATUS><FILE>envío.xml</FILE><TRACKID>39</TRACKID>")
     .replace('version="1.0"', 'version="1.0" encoding="ISO-8859-1"');

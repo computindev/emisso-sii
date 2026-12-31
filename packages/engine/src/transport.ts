@@ -109,9 +109,30 @@ export function xmlNode(value: unknown): Record<string, unknown> | undefined {
   }
 }
 
+const qualified = new XMLParser({
+  ignoreAttributes: false, ignoreDeclaration: true, ignorePiTags: true,
+  parseTagValue: false, maxNestedTags: 32,
+});
+
+// Validate namespace bindings before the normal parser removes prefixes.
+function soapEnvelope(xml: string) {
+  const roots = qualified.parse(xml);
+  const [name] = Object.keys(roots);
+  const envelope = xmlNode(roots[name]);
+  if (!envelope || !/^(?:[^:]+:)?Envelope$/.test(name)) return false;
+  const bodies = Object.keys(envelope).filter(k => /^(?:[^:]+:)?Body$/.test(k) && !k.startsWith("@_"));
+  if (bodies.length !== 1) return false;
+  const body = xmlNode(envelope[bodies[0]]);
+  const binding = (tag: string) => tag.includes(":") ? "@_xmlns:" + tag.split(":")[0] : "@_xmlns";
+  const ns = "http://schemas.xmlsoap.org/soap/envelope/";
+  const key = binding(bodies[0]);
+  return body && envelope[binding(name)] === ns && (body[key] ?? envelope[key]) === ns;
+}
+
 export function xmlRoot(xml: string, name: string) {
   try {
     if (!/<!DOCTYPE|[\x00-\x08\x0B\x0C\x0E-\x1F]/.test(xml) && XMLValidator.validate(xml) === true) {
+      if (name === "Envelope" && !soapEnvelope(xml)) return;
       const roots = parser.parse(xml);
       if (Object.keys(roots).length === 1 && Object.hasOwn(roots, name)) return xmlNode(roots[name]);
     }

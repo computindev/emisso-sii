@@ -47,6 +47,9 @@ export async function uploadDte(input: SiiUploadInput, token: SiiToken, options:
     "content-type": `multipart/form-data; boundary=${boundary}`,
   });
   const receipt = xmlRoot(response.xml, "RECEPCIONDTE");
+  for (const [value, expected] of [[receipt?.RUTSENDER, rutEnvia], [receipt?.RUTCOMPANY, rutEmisor]]) {
+    if (value !== undefined && rut.safeParse(value).data !== expected) throw new SiiTransportError("UNKNOWN");
+  }
   const status = receipt?.STATUS;
   if ((response.ok || response.status === 400) && typeof status === "string" && rejected.has(status)) {
     throw new SiiTransportError("REJECTED");
